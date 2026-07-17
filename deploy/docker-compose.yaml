@@ -1,0 +1,214 @@
+# my-neuro 服务端容器化部署
+# 将本地 AI 服务（ASR/BERT/RAG/TTS/Memos/WebUI）部署到 GPU 服务器
+# Usage:
+#   cd my-neuro && podman compose -f deploy/docker-compose.yaml up -d
+#   cd my-neuro && docker compose -f deploy/docker-compose.yaml up -d
+
+version: "3.8"
+
+x-common:
+  &default-env
+  TZ: Asia/Shanghai
+  CUDA_VISIBLE_DEVICES: "0"
+  FUNASR_DEVICE: "cuda"
+
+services:
+
+  # ========== ASR 语音识别 (FunASR) ==========
+  asr:
+    build:
+      context: .
+      dockerfile: deploy/services/asr/Dockerfile
+    image: my-neuro/asr:latest
+    container_name: my-neuro-asr
+    ports:
+      - "1000:1000"
+    environment:
+      <<: *default-env
+    volumes:
+      - ./model/asr:/app/model/asr
+      - ./model/torch_hub:/app/model/torch_hub
+      - ./logs/asr:/app/logs
+      - ./full-hub/hotwords.txt:/app/hotwords.txt
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+    networks:
+      - my-neuro-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # ========== BERT 情绪分类 ==========
+  bert:
+    build:
+      context: .
+      dockerfile: deploy/services/bert/Dockerfile
+    image: my-neuro/bert:latest
+    container_name: my-neuro-bert
+    ports:
+      - "6007:6007"
+    environment:
+      <<: *default-env
+    volumes:
+      - ./full-hub/bert-hub:/app/bert-hub
+      - ./logs/bert:/app/logs
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+    networks:
+      - my-neuro-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # ========== RAG 向量检索 (BGE Embedding) ==========
+  rag:
+    build:
+      context: .
+      dockerfile: deploy/services/rag/Dockerfile
+    image: my-neuro/rag:latest
+    container_name: my-neuro-rag
+    ports:
+      - "8002:8002"
+    environment:
+      <<: *default-env
+    volumes:
+      - ./full-hub/rag-hub:/app/rag-hub
+      - ./live-2d/AI记录室:/app/AI记录室
+      - ./logs/rag:/app/logs
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+    networks:
+      - my-neuro-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # ========== TTS 语音合成 (GPT-SoVITS) ==========
+  tts:
+    image: breakstring/gpt-sovits:latest-cu126
+    container_name: my-neuro-tts
+    ports:
+      - "5000:9880"
+    environment:
+      <<: *default-env
+      is_half: "true"
+    volumes:
+      - ./tts-studio/tts-model:/workspace/GPT-SoVITS/GPT_SoVITS/pretrained_models
+      - ./logs/tts:/logs
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+    networks:
+      - my-neuro-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # ========== MemOS 记忆系统 ==========
+  memos:
+    build:
+      context: .
+      dockerfile: deploy/services/memos/Dockerfile
+    image: my-neuro/memos:latest
+    container_name: my-neuro-memos
+    ports:
+      - "8003:8003"
+    environment:
+      <<: *default-env
+      MEMOS_CONFIG: /app/memos_system/config/memos_config.json
+    volumes:
+      - ./full-hub/rag-hub:/app/rag-hub
+      - ./plugins-dlc/memos/memos_system/data:/app/memos_system/data
+      - ./plugins-dlc/memos/memos_system/config:/app/memos_system/config
+      - ./logs/memos:/app/logs
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+    networks:
+      - my-neuro-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # ========== WebUI 控制面板 ==========
+  webui:
+    build:
+      context: .
+      dockerfile: deploy/services/webui/Dockerfile
+    image: my-neuro/webui:latest
+    container_name: my-neuro-webui
+    ports:
+      - "8090:8090"
+    environment:
+      <<: *default-env
+      ASR_URL: "http://asr:1000"
+      BERT_URL: "http://bert:6007"
+      RAG_URL: "http://rag:8002"
+      TTS_URL: "http://tts:9880"
+      MEMOS_URL: "http://memos:8003"
+    volumes:
+      - ./live-2d/AI记录室:/app/AI记录室
+      - ./live-2d/config.json:/app/config.json
+      - ./logs/webui:/logs
+    depends_on:
+      asr:
+        condition: service_started
+      bert:
+        condition: service_started
+      rag:
+        condition: service_started
+      tts:
+        condition: service_started
+      memos:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - my-neuro-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+networks:
+  my-neuro-net:
+    name: my-neuro-network
+    driver: bridge
