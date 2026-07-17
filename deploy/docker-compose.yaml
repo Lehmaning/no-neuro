@@ -1,8 +1,5 @@
 # my-neuro 服务端容器化部署
-# 将本地 AI 服务（ASR/BERT/RAG/TTS/Memos/WebUI）部署到 GPU 服务器
-# Usage:
-#   cd my-neuro && podman compose -f deploy/docker-compose.yaml up -d
-#   cd my-neuro && docker compose -f deploy/docker-compose.yaml up -d
+# Usage: cd my-neuro && podman compose -f deploy/docker-compose.yaml up -d
 
 version: "3.8"
 
@@ -19,17 +16,17 @@ services:
     build:
       context: .
       dockerfile: deploy/services/asr/Dockerfile
-    image: my-neuro/asr:latest
     container_name: my-neuro-asr
     ports:
       - "1000:1000"
     environment:
       <<: *default-env
     volumes:
+      - ./asr_api.py:/app/asr_api.py
+      - ./full-hub/hotwords.txt:/app/hotwords.txt
       - ./model/asr:/app/model/asr
       - ./model/torch_hub:/app/model/torch_hub
       - ./logs/asr:/app/logs
-      - ./full-hub/hotwords.txt:/app/hotwords.txt
     deploy:
       resources:
         reservations:
@@ -51,14 +48,14 @@ services:
     build:
       context: .
       dockerfile: deploy/services/bert/Dockerfile
-    image: my-neuro/bert:latest
     container_name: my-neuro-bert
     ports:
       - "6007:6007"
     environment:
       <<: *default-env
     volumes:
-      - ./full-hub/bert-hub:/app/bert-hub
+      - ./omni_bert_api.py:/app/omni_bert_api.py
+      - ./omni_bert:/app/omni_bert
       - ./logs/bert:/app/logs
     deploy:
       resources:
@@ -81,14 +78,14 @@ services:
     build:
       context: .
       dockerfile: deploy/services/rag/Dockerfile
-    image: my-neuro/rag:latest
     container_name: my-neuro-rag
     ports:
       - "8002:8002"
     environment:
       <<: *default-env
     volumes:
-      - ./full-hub/rag-hub:/app/rag-hub
+      - ./run_rag.py:/app/run_rag.py
+      - ./RAG-model:/app/RAG-model
       - ./live-2d/AI记录室:/app/AI记录室
       - ./logs/rag:/app/logs
     deploy:
@@ -140,7 +137,6 @@ services:
     build:
       context: .
       dockerfile: deploy/services/memos/Dockerfile
-    image: my-neuro/memos:latest
     container_name: my-neuro-memos
     ports:
       - "8003:8003"
@@ -149,8 +145,7 @@ services:
       MEMOS_CONFIG: /app/memos_system/config/memos_config.json
     volumes:
       - ./full-hub/rag-hub:/app/rag-hub
-      - ./plugins-dlc/memos/memos_system/data:/app/memos_system/data
-      - ./plugins-dlc/memos/memos_system/config:/app/memos_system/config
+      - ./plugins-dlc/memos/memos_system:/app/memos_system
       - ./logs/memos:/app/logs
     deploy:
       resources:
@@ -173,7 +168,6 @@ services:
     build:
       context: .
       dockerfile: deploy/services/webui/Dockerfile
-    image: my-neuro/webui:latest
     container_name: my-neuro-webui
     ports:
       - "8090:8090"
@@ -189,16 +183,11 @@ services:
       - ./live-2d/config.json:/app/config.json
       - ./logs/webui:/logs
     depends_on:
-      asr:
-        condition: service_started
-      bert:
-        condition: service_started
-      rag:
-        condition: service_started
-      tts:
-        condition: service_started
-      memos:
-        condition: service_started
+      - asr
+      - bert
+      - rag
+      - tts
+      - memos
     restart: unless-stopped
     networks:
       - my-neuro-net

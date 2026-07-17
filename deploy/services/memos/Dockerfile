@@ -1,32 +1,17 @@
 # my-neuro MemOS 记忆系统服务
-# Cross-session long-term memory with Qdrant + NetworkX + BM25
 FROM python:3.11-slim
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y \
-    git \
-    && rm -rf /var/lib/apt/lists/*
-
-# Copy requirements and install Python packages
 COPY deploy/requirements-base.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir \
-    torch --index-url https://download.pytorch.org/whl/cu124 \
-    && pip install --no-cache-dir \
-        fastapi uvicorn python-multipart \
-        sentence-transformers \
-        scikit-learn \
-        qdrant-client \
-        networkx \
-        rank-bm25 \
-        aiohttp \
-        pypdf \
-        beautifulsoup4 \
-        pydantic \
-        numpy
 
-# Copy memos service code
-COPY plugins-dlc/memos/memos_system /app/memos_system
+RUN pip install --no-cache-dir \
+        fastapi uvicorn python-multipart \
+        sentence-transformers scikit-learn \
+        qdrant-client networkx rank-bm25 \
+        aiohttp pypdf beautifulsoup4 pydantic numpy
+
+RUN mkdir -p /app/memos_system/data /app/memos_system/config
 
 EXPOSE 8003
 
